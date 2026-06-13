@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Story Box Test</title>
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, system-ui, sans-serif;
+      padding: 16px; background: #0e1621; color: #e8edf2;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    .sub { font-size: 13px; opacity: .6; margin: 0 0 16px; }
+    button {
+      width: 100%; padding: 16px; margin: 8px 0; border: 0; border-radius: 12px;
+      font-size: 16px; font-weight: 600; background: #2787f5; color: #fff;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button.alt { background: #3a4a5c; }
+    button:active { opacity: .7; }
+    #log {
+      margin-top: 16px; padding: 12px; border-radius: 10px; background: #000;
+      font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap;
+      word-break: break-word; max-height: 50vh; overflow: auto;
+    }
+    .row { display:flex; gap:8px; }
+    .row button { margin: 8px 0; }
+    .ok { color:#5fd35f } .err { color:#ff6b6b } .dim { opacity:.55 }
+  </style>
+</head>
+<body>
+  <h1>VK Story Box — тест</h1>
+  <p class="sub">Открой это внутри клиента ВК (через кнопку open_app у бота или vk.com/app{ID}).</p>
+
+  <button id="btnImg">Story из картинки (9:16)</button>
+  <button id="btnLink" class="alt">Story + кликабельная ссылка</button>
+  <button id="btnNone" class="alt">Story «пустой холст» (камера)</button>
+  <div class="row">
+    <button id="btnInfo" class="alt">Launch params</button>
+    <button id="btnClear" class="alt">Очистить лог</button>
+  </div>
+
+  <div id="log"></div>
+
+  <script>
+    var bridge = window.vkBridge;
+    var logEl = document.getElementById('log');
+
+    function log(msg, cls) {
+      var t = new Date().toISOString().substr(11, 8);
+      var line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = '[' + t + '] ' + msg;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function logObj(label, obj, cls) {
+      try { log(label + ' ' + JSON.stringify(obj), cls); }
+      catch (e) { log(label + ' ' + String(obj), cls); }
+    }
+
+    // --- init ---
+    log('vkBridge present: ' + !!bridge, bridge ? 'ok' : 'err');
+    if (bridge) {
+      bridge.send('VKWebAppInit')
+        .then(function (r) { logObj('VKWebAppInit OK', r, 'ok'); })
+        .catch(function (e) { logObj('VKWebAppInit FAIL', e, 'err'); });
+
+      // полезно видеть все события моста
+      bridge.subscribe(function (e) {
+        if (!e || !e.detail) return;
+        var type = e.detail.type || '';
+        if (type.indexOf('Story') !== -1 || type.indexOf('Result') !== -1 || type.indexOf('Failed') !== -1) {
+          logObj('event ' + type, e.detail.data, type.indexOf('Failed') !== -1 ? 'err' : 'dim');
+        }
+      });
+    } else {
+      log('Похоже, открыто ВНЕ клиента ВК — мост недоступен.', 'err');
+    }
+
+    function showStory(params, name) {
+      if (!bridge) { log('Нет vkBridge', 'err'); return; }
+      log('-> VKWebAppShowStoryBox: ' + name);
+      bridge.send('VKWebAppShowStoryBox', params)
+        .then(function (r) { logObj('ShowStoryBox OK', r, 'ok'); })
+        .catch(function (e) { logObj('ShowStoryBox FAIL', e, 'err'); });
+    }
+
+    document.getElementById('btnImg').onclick = function () {
+      showStory({
+        background_type: 'image',
+        url: 'https://picsum.photos/720/1280'
+      }, 'image');
+    };
+
+    document.getElementById('btnLink').onclick = function () {
+      showStory({
+        background_type: 'image',
+        url: 'https://picsum.photos/720/1280?random=2',
+        attachment: {
+          text: 'open',          // тип кнопки-ссылки в истории
+          type: 'url',
+          url: 'https://vk.com'
+        }
+      }, 'image + link');
+    };
+
+    document.getElementById('btnNone').onclick = function () {
+      showStory({ background_type: 'none' }, 'none / camera');
+    };
+
+    document.getElementById('btnInfo').onclick = function () {
+      log('URL: ' + location.href, 'dim');
+      log('search: ' + (location.search || '(пусто)'), location.search ? 'dim' : 'err');
+    };
+
+    document.getElementById('btnClear').onclick = function () { logEl.innerHTML = ''; };
+  </script>
+</body>
+</html>
